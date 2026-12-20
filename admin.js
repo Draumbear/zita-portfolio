@@ -8,6 +8,16 @@ let projectSaveInFlight = false; // true while saveProject() is uploading/commit
                                   // against Cancel/Delete/switching-project reassigning or
                                   // clearing currentDraft out from under the in-flight save
 let siteDirty = false;    // true if the Site & Bio form has unsaved edits
+
+// Single place that flips the flag, so the "Unsaved changes" note beside the
+// sticky Save button can never disagree with it.
+function setSiteDirty(v) {
+  siteDirty = v;
+  const hint = document.getElementById('siteDirtyHint');
+  if (!hint) return;
+  hint.textContent = v ? 'Unsaved changes' : '';
+  hint.classList.toggle('dirty', !!v);
+}
 let projectDirty = false; // true if the open project editor has unsaved edits
 
 window.addEventListener('beforeunload', (e) => {
@@ -85,7 +95,7 @@ function serializableBlocks(blocks) {
 // instead of sitting there orphaned forever.
 function collectReferencedPaths(project) {
   const paths = new Set();
-  const add = (url) => { const p = gh.pathFromRawUrl(url); if (p) paths.add(p); };
+  const add = (url) => { const p = gh.repoPath(url); if (p) paths.add(p); };
   if (project.thumbnail) add(project.thumbnail.src);
   const walk = (blocks) => {
     for (const b of blocks || []) {
@@ -773,16 +783,16 @@ function wireColorField(colorId, hexId, resetBtnId, defaultHex) {
   };
   colorEl.addEventListener('input', (e) => {
     hexEl.value = e.target.value;
-    siteDirty = true; autosaveSite();
+    setSiteDirty(true); autosaveSite();
   });
   hexEl.addEventListener('input', (e) => {
     const v = e.target.value.trim();
     if (/^#[0-9a-fA-F]{6}$/.test(v)) colorEl.value = v;
-    siteDirty = true; autosaveSite();
+    setSiteDirty(true); autosaveSite();
   });
   document.getElementById(resetBtnId).addEventListener('click', () => {
     setInputs(defaultHex);
-    siteDirty = true; autosaveSite();
+    setSiteDirty(true); autosaveSite();
   });
   return setInputs;
 }
@@ -824,7 +834,7 @@ async function loadSite() {
 
   const cvLink = document.getElementById('currentCvLink');
   cvLink.innerHTML = siteData.cvUrl ? `Current file: <a href="${siteData.cvUrl}" target="_blank" rel="noopener">view</a>` : 'No CV uploaded yet.';
-  siteDirty = false;
+  setSiteDirty(false);
 }
 
 const autosaveSite = debounce(() => {
@@ -849,12 +859,12 @@ const autosaveSite = debounce(() => {
 }, 800);
 
 document.querySelectorAll('#tab-site input[type="text"], #tab-site input[type="email"], #tab-site input[type="url"], #tab-site textarea').forEach(el => {
-  el.addEventListener('input', () => { siteDirty = true; autosaveSite(); });
+  el.addEventListener('input', () => { setSiteDirty(true); autosaveSite(); });
 });
 // File selections can't be autosaved (Files don't survive localStorage) but
 // still count as unsaved work for the beforeunload warning.
-document.getElementById('f-aboutPhoto').addEventListener('change', () => { siteDirty = true; });
-document.getElementById('f-cvFile').addEventListener('change', () => { siteDirty = true; });
+document.getElementById('f-aboutPhoto').addEventListener('change', () => { setSiteDirty(true); });
+document.getElementById('f-cvFile').addEventListener('change', () => { setSiteDirty(true); });
 
 function checkSiteAutosave() {
   const draft = readAutosave(AUTOSAVE_SITE_KEY);
@@ -881,7 +891,7 @@ function checkSiteAutosave() {
   set('f-aboutCaption', draft.aboutCaption);
   set('f-contactName', draft.contactName);
   set('f-contactEmail', draft.contactEmail);
-  siteDirty = true;
+  setSiteDirty(true);
   toast('Draft restored — review and click Save changes.', 'info');
 }
 
@@ -900,7 +910,7 @@ document.getElementById('saveSiteBtn').addEventListener('click', (e) => {
         files.push({ path: prepared.path, content: prepared.content });
         aboutPhoto.src = prepared.url;
         aboutPhoto.alt = document.getElementById('f-contactName').value.trim() || 'Profile photo';
-        const oldPath = gh.pathFromRawUrl(oldPhotoSrc);
+        const oldPath = gh.repoPath(oldPhotoSrc);
         if (oldPath) files.push({ path: oldPath, delete: true });
       }
 
@@ -911,7 +921,7 @@ document.getElementById('saveSiteBtn').addEventListener('click', (e) => {
         const prepared = await gh.prepareUpload(cvFile, 'assets/uploads', { optimize: false });
         files.push({ path: prepared.path, content: prepared.content });
         cvUrl = prepared.url;
-        const oldPath = gh.pathFromRawUrl(oldCvUrl);
+        const oldPath = gh.repoPath(oldCvUrl);
         if (oldPath) files.push({ path: oldPath, delete: true });
       }
 
@@ -1007,7 +1017,7 @@ async function buildSiteWideUsageMap() {
   const external = new Map();
   const addUsage = (url, label) => {
     if (!url) return;
-    const path = gh.pathFromRawUrl(url);
+    const path = gh.repoPath(url);
     const bucket = path ? usage : external;
     const key = path || url;
     if (!bucket.has(key)) bucket.set(key, []);
@@ -1068,19 +1078,19 @@ function renderMediaGrid() {
   const repoCards = mediaFiles.map(f => {
     const usedBy = mediaUsage.get(f.path);
     const preview = isImagePath(f.name)
-      ? `<img src="${gh.rawUrl(f.path)}" alt="">`
-      : `<div class="media-file-icon">📄<span>${(f.name.split('.').pop() || 'file').toUpperCase()}</span></div>`;
+      ? `<img src="${escapeHTML(gh.assetUrl(f.path))}" alt="" loading="lazy">`
+      : `<div class="media-file-icon">📄<span>${escapeHTML((f.name.split('.').pop() || 'file').toUpperCase())}</span></div>`;
     return `
       <div class="media-item">
         ${preview}
         <div class="media-meta">
-          <span class="media-name" title="${f.name}">${f.name}</span>
+          <span class="media-name" title="${escapeHTML(f.name)}">${escapeHTML(f.name)}</span>
           <span class="media-size">${formatBytes(f.size)}</span>
-          <span class="media-usage ${usedBy ? 'in-use' : 'unused'}">${usedBy ? usedBy.join(', ') : 'Not used anywhere'}</span>
+          <span class="media-usage ${usedBy ? 'in-use' : 'unused'}">${usedBy ? escapeHTML(usedBy.join(', ')) : 'Not used anywhere'}</span>
         </div>
         <div class="media-actions">
-          <button class="btn-admin secondary small" data-media-download="${f.path}">Download</button>
-          <button class="btn-admin danger small" data-media-delete="${f.path}">Delete</button>
+          <button class="btn-admin secondary small" data-media-download="${escapeHTML(f.path)}">Download</button>
+          <button class="btn-admin danger small" data-media-delete="${escapeHTML(f.path)}">Delete</button>
         </div>
       </div>
     `;
@@ -1093,14 +1103,14 @@ function renderMediaGrid() {
   // instead — open it, then save/re-upload manually to bring it in properly.
   const externalCards = externalMedia.map(m => `
     <div class="media-item media-item--external">
-      <img src="${m.url}" alt="" loading="lazy">
+      <img src="${escapeHTML(m.url)}" alt="" loading="lazy">
       <div class="media-meta">
-        <span class="media-name" title="${m.url}">External image</span>
+        <span class="media-name" title="${escapeHTML(m.url)}">External image</span>
         <span class="media-size">Not hosted in this repo</span>
-        <span class="media-usage in-use">${m.usedBy.join(', ')}</span>
+        <span class="media-usage in-use">${escapeHTML(m.usedBy.join(', '))}</span>
       </div>
       <div class="media-actions">
-        <a class="btn-admin secondary small" href="${m.url}" target="_blank" rel="noopener" style="flex:1; text-align:center;">View original</a>
+        <a class="btn-admin secondary small" href="${escapeHTML(m.url)}" target="_blank" rel="noopener" style="flex:1; text-align:center;">View original</a>
       </div>
     </div>
   `).join('');
@@ -1117,7 +1127,7 @@ document.getElementById('mediaGrid').addEventListener('click', (e) => {
     const path = dlBtn.dataset.mediaDownload;
     withBusy(dlBtn, 'Downloading…', async () => {
       try {
-        const res = await fetch(gh.rawUrl(path));
+        const res = await fetch(gh.assetUrl(path));
         if (!res.ok) throw new Error(`Download failed (${res.status})`);
         const blob = await res.blob();
         const url = URL.createObjectURL(blob);
@@ -1170,10 +1180,10 @@ function renderProjectLists() {
     const items = projectsIndex.filter(p => p.group === group).sort((a, b) => (a.order || 0) - (b.order || 0));
     wrap.innerHTML = items.map((p, i) => `
       <div class="project-row">
-        <img src="${(p.thumbnail && p.thumbnail.src) || ''}" alt="" title="Click to enlarge">
+        <img src="${escapeHTML((p.thumbnail && p.thumbnail.src) || '')}" alt="" title="Click to enlarge">
         <div class="pr-info">
-          <strong>${p.title}${p.contentType === 'legacy' ? '<span class="badge">custom page</span>' : '<span class="badge">managed</span>'}</strong>
-          <span>${p.href}</span>
+          <strong>${escapeHTML(p.title)}${p.contentType === 'legacy' ? '<span class="badge">custom page</span>' : ''}</strong>
+          <a class="pr-link" href="${escapeHTML(p.href)}" target="_blank" rel="noopener" title="Open this project on the live site">${escapeHTML(p.href)} &#8599;</a>
         </div>
         <div class="pr-actions">
           <button class="btn-admin secondary small" data-move="up" data-slug="${p.slug}" ${i === 0 ? 'disabled' : ''}>↑</button>
@@ -1377,6 +1387,12 @@ function renderEditor() {
   document.getElementById('deleteProjectBtn').style.display = currentDraft.slug ? '' : 'none';
 
   if (!legacy) renderBlocks();
+
+  // Hiding buttons above (legacy projects lose Preview and the group controls)
+  // changes how tall the bar is, so the space reserved for it is recalculated
+  // here rather than assumed. Deferred one frame: the bar has to lay out with
+  // its new contents before it can be measured.
+  requestAnimationFrame(syncActionBarSpace);
 }
 
 function escapeHTML(str) {
@@ -2400,10 +2416,26 @@ const ACTION_BAR_COLLAPSED_KEY = 'zita-admin-actionbar-collapsed';
 const actionBarEl = document.getElementById('peActionBar');
 const actionBarToggleEl = document.getElementById('toggleActionBarBtn');
 
+// The bar is fixed to the bottom of the window, so the editor has to reserve
+// room underneath itself or the bar covers whatever the last block is. The
+// reservation used to be a constant 4.5rem, which is right only while the bar
+// is one row tall: on a narrower window it wraps to two and swallowed the last
+// block's controls. Measuring it covers every width, the collapsed state, and
+// a window resize mid-edit.
+function syncActionBarSpace() {
+  const editor = document.getElementById('projectEditor');
+  if (!editor || editor.classList.contains('hidden')) return;
+  const h = actionBarEl.getBoundingClientRect().height;
+  editor.style.paddingBottom = `calc(${Math.round(h)}px + 1.2rem)`;
+}
+window.syncActionBarSpace = syncActionBarSpace;
+window.addEventListener('resize', syncActionBarSpace);
+
 function setActionBarCollapsed(collapsed) {
   actionBarEl.classList.toggle('collapsed', collapsed);
   actionBarToggleEl.textContent = collapsed ? '▴' : '▾';
   actionBarToggleEl.title = collapsed ? 'Show actions' : 'Hide this bar';
+  syncActionBarSpace();
 }
 actionBarToggleEl.addEventListener('click', (e) => {
   e.stopPropagation();

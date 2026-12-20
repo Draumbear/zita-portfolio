@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Site Dashboard — Zita Decoopman</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="admin.css?v=fb239b14">
+<link rel="stylesheet" href="admin.css?v=750d14cf">
 <meta name="robots" content="noindex, nofollow">
 </head>
 <body class="admin-body">
@@ -91,9 +91,14 @@
         <button data-tab="projects">Projects</button>
         <button data-tab="media">Media</button>
       </div>
-      <span class="dashboard-version" id="dashboardVersion" title="Dashboard release, and the build of the files running right now"></span>
-      <button class="btn-admin secondary small" id="reportChip" type="button">Report a problem</button>
-      <button class="btn-admin secondary small" id="disconnectBtn">Disconnect</button>
+      <!-- Grouped, so the row reads as "tabs ......... tools" instead of
+           leaving the version stranded in the middle of the empty space
+           between them. -->
+      <div class="dashboard-toolbar-end">
+        <span class="dashboard-version" id="dashboardVersion" title="Dashboard release, and the build of the files running right now"></span>
+        <button class="btn-admin secondary small" id="reportChip" type="button">Report a problem</button>
+        <button class="btn-admin secondary small" id="disconnectBtn">Disconnect</button>
+      </div>
     </div>
 
     <!-- Site & Bio tab -->
@@ -196,7 +201,7 @@
           <div class="admin-field">
             <label for="f-aboutPhoto">Profile photo</label>
             <input type="file" id="f-aboutPhoto" accept="image/*">
-            <img title="Click to enlarge" id="aboutPhotoPreview" alt="" style="margin-top:0.6rem; width:110px; height:140px; object-fit:contain; border-radius:6px; border:1px solid var(--a-line); background:var(--a-bg2);">
+            <img title="Click to enlarge" id="aboutPhotoPreview" alt="" class="img-preview photo">
           </div>
           <div class="admin-field">
             <label for="f-aboutCaption">Photo caption</label>
@@ -224,7 +229,14 @@
         </div>
       </div>
 
-      <button class="btn-admin" id="saveSiteBtn">Save changes</button>
+      <!-- Sticky rather than sitting at the very bottom: this tab is six tall
+           cards, so saving a one-word change to the hero used to mean
+           scrolling past all of them to find the button. Sticky (not fixed)
+           keeps it inside the tab, so it never covers the other tabs. -->
+      <div class="site-save-bar">
+        <span class="hint" id="siteDirtyHint"></span>
+        <button class="btn-admin" id="saveSiteBtn">Save changes</button>
+      </div>
     </section>
 
     <!-- Projects tab -->
@@ -283,7 +295,7 @@
         <div class="admin-field">
           <label for="pe-thumb">Thumbnail image</label>
           <input type="file" id="pe-thumb" accept="image/*">
-          <img title="Click to enlarge" id="pe-thumb-preview" alt="" style="margin-top:0.6rem; width:90px; height:126px; object-fit:contain; border-radius:6px; border:1px solid var(--a-line); background:var(--a-bg2);">
+          <img title="Click to enlarge" id="pe-thumb-preview" alt="" class="img-preview thumb">
         </div>
 
         <div id="pe-blocks-wrap" class="hidden">
@@ -309,18 +321,23 @@
              reachable without scrolling to reach them from anywhere in a
              long block list. Collapsible via the handle, in case it's in
              the way — preference remembered across sessions. -->
+        <!-- Order matters here. Delete sits at the far left, a whole bar away
+             from Save, instead of next to Cancel where a miss-click used to
+             land on it. The group hint truncates rather than pushing the row
+             wider than the bar, which is what forced the buttons onto a
+             second line and let the bar cover the blocks underneath it. -->
         <div class="pe-action-bar" id="peActionBar">
           <button type="button" class="pe-action-bar-toggle" id="toggleActionBarBtn" title="Hide this bar">▾</button>
-          <span id="groupSelectionControls" style="display:flex; align-items:center; gap:0.6rem;">
+          <button class="btn-admin danger small" id="deleteProjectBtn">Delete project</button>
+          <span id="groupSelectionControls">
             <span class="hint" id="groupSelectionCount">Select 2+ blocks to group them.</span>
             <button type="button" class="btn-admin secondary small" id="makeGroupBtn" disabled>Make Group</button>
           </span>
           <span class="pe-action-spacer"></span>
-          <button class="btn-admin" id="saveProjectBtn">Save project</button>
-          <button class="btn-admin secondary" id="previewProjectBtn">Preview</button>
-          <button class="btn-admin secondary" id="previewMobileBtn" title="Preview in a phone-sized window">📱 Mobile</button>
           <button class="btn-admin secondary" id="cancelEditBtn">Cancel</button>
-          <button class="btn-admin danger" id="deleteProjectBtn">Delete project</button>
+          <button class="btn-admin secondary" id="previewMobileBtn" title="Preview in a phone-sized window">📱 Mobile</button>
+          <button class="btn-admin secondary" id="previewProjectBtn">Preview</button>
+          <button class="btn-admin" id="saveProjectBtn">Save project</button>
         </div>
       </div>
     </section>
@@ -388,7 +405,7 @@
   <div class="al-counter" id="alCounter"></div>
 </div>
 
-<script src="admin-github.js?v=fb239b14"></script>
-<script src="admin.js?v=fb239b14"></script>
+<script src="admin-github.js?v=750d14cf"></script>
+<script src="admin.js?v=750d14cf"></script>
 </body>
 </html>

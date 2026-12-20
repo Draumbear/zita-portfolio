@@ -273,15 +273,42 @@ class GitHubAPI {
     return `https://raw.githubusercontent.com/${this.owner}/${this.repo}/${this.branch}/${path}`;
   }
 
-  // Inverse of rawUrl() — returns the repo-relative path if this URL points at
-  // a file in this repo/branch, or null for anything else (external URLs from
-  // before the dashboard existed, e.g. the original Wix-hosted photo, are left
-  // alone rather than mistaken for something we can delete).
-  pathFromRawUrl(url) {
+  // Given whatever a picture/file field holds, returns the repo-relative path
+  // of the file in THIS repo, or null if it lives somewhere we don't own.
+  //
+  // Two spellings count as ours, because the site has used both:
+  //   "assets/uploads/x.webp"  — relative, what everything uses since the Wix
+  //                              photos were imported into the repository, and
+  //                              what new uploads write (see prepareUpload).
+  //   "https://raw.githubusercontent.com/owner/repo/branch/assets/..." — the
+  //                              absolute form uploads used to be saved as.
+  // Anything else with a scheme (an external host, data:, blob:) is not ours.
+  //
+  // Recognising the relative form matters more than it looks: this single
+  // answer drives both "is this upload still in use?" on the Media tab and the
+  // orphan cleanup that deletes a replaced photo. While it only understood the
+  // absolute form, every one of the imported photos read as "not ours", so the
+  // Media tab labelled all 147 of them "Not used anywhere" — which that tab
+  // tells her means safe to delete — and orphan cleanup quietly stopped
+  // deleting anything at all.
+  repoPath(url) {
     if (!url) return null;
     const prefix = this.rawUrl('');
-    return url.startsWith(prefix) ? url.slice(prefix.length) : null;
+    if (url.startsWith(prefix)) return url.slice(prefix.length);
+    // Any other absolute reference (http(s):, data:, blob:, protocol-relative)
+    // belongs to someone else.
+    if (url.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(url)) return null;
+    return url.replace(/^\.?\//, '');
   }
+
+  // Former name, kept so nothing calling it goes quietly unresolved.
+  pathFromRawUrl(url) { return this.repoPath(url); }
+
+  // How a repo file is addressed from the site and the dashboard, both of which
+  // are served from the repo itself — so a plain relative path, not a detour
+  // through raw.githubusercontent.com. Same origin means it is covered by the
+  // site's own caching rules and by a Content-Security-Policy of 'self'.
+  assetUrl(path) { return path; }
 
   uniquePath(name, folder = 'assets/uploads') {
     const safeName = name.replace(/[^a-zA-Z0-9.\-_]/g, '-');
@@ -289,11 +316,18 @@ class GitHubAPI {
   }
 
   // Reads a File/Blob and gets it ready for a batch commit — does NOT touch
-  // the network. Returns { path, content, url }: `url` is the raw.githubusercontent.com
-  // URL the file will have once committed (safe to use immediately, e.g. in JSON
-  // that's part of the same batch), and `content` is what commitBatch() expects.
+  // the network. Returns { path, content, url }: `url` is how the file will be
+  // referenced once committed (safe to use immediately, e.g. in JSON that's
+  // part of the same batch), and `content` is what commitBatch() expects.
   // Images are re-encoded to WebP (and downsized if huge) unless { optimize: false }
   // is passed — used for non-picture file attachments (e.g. a CV or a "file" block).
+  //
+  // `url` is repo-relative, matching every photo the Wix import brought in.
+  // Saving the absolute raw.githubusercontent.com form instead — as this used
+  // to — left new photos as the only ones loaded from another origin: slower,
+  // outside the site's own immutable caching of /assets/*, and refused outright
+  // by the Content-Security-Policy in netlify.toml, which allows images from
+  // 'self' only.
   async prepareUpload(file, folder = 'assets/uploads', { optimize = true } = {}) {
     if (optimize) file = await toWebP(file);
     const base64 = await new Promise((resolve, reject) => {
@@ -303,7 +337,7 @@ class GitHubAPI {
       reader.readAsDataURL(file);
     });
     const path = this.uniquePath(file.name, folder);
-    return { path, content: { base64 }, url: this.rawUrl(path) };
+    return { path, content: { base64 }, url: this.assetUrl(path) };
   }
 
   // Single choke point for save commit messages: nothing that writes from the
