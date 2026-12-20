@@ -21,15 +21,16 @@
 #
 #   style-src allows inline: the markup carries style="" attributes, and
 #     injected CSS cannot read a token.
-#   img-src allows data: and blob: for the dashboard's image previews, and
-#     static.wixstatic.com for the one card thumbnail Wix still answers 403
-#     for -- drop that origin once it has been re-uploaded and nothing on the
-#     site points outward any more.
+#   img-src allows data: and blob: for the dashboard's image previews. The
+#     static.wixstatic.com exception is gone: every picture is in the
+#     repository now, including the one card thumbnail Wix answers 403 for,
+#     which was replaced with a photo from the project itself. Nothing on the
+#     site loads an image from anywhere else.
 #   connect-src names GitHub because that is where the dashboard saves.
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://static.wixstatic.com; font-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
